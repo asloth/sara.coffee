@@ -6,6 +6,8 @@ export interface PassengerControl {
   setStill(still: boolean): void;
   poke(): void;
   resize(): void;
+  /** A project sheet covers the train: stop drawing her, and hold her download, until it closes. */
+  sleep(asleep: boolean): void;
 }
 
 const POKE_MS = 1500; // the glasses beat is 1.4 s; hold `poking` a touch longer so it always lands
@@ -16,6 +18,10 @@ export function createPassenger(button: HTMLButtonElement): PassengerControl {
   let station = 0;
   let quiet = false;
   let vm: { setStation(n: number): void; setStill(b: boolean): void; poke(): void; resize(): void } | null = null;
+  // Rive redraws her canvas every frame (a drawImage from its WebGL surface), even under the
+  // project dialog: on a phone that kept the main thread ~90% busy while a demo video started.
+  let asleep = false;
+  let live: { stopRendering(): void; startRendering(): void } | null = null;
 
   const showStill = (n: number) => {
     const src = `/rive/pose-${n}.webp`;
@@ -67,6 +73,8 @@ export function createPassenger(button: HTMLButtonElement): PassengerControl {
           }).observe(canvas);
           vm.setStation(station);
           vm.setStill(quiet);
+          live = rive;
+          if (asleep) rive.stopRendering();
           button.dataset.liveReady = '';
         },
         onLoadError: () => {
@@ -89,7 +97,7 @@ export function createPassenger(button: HTMLButtonElement): PassengerControl {
   let lastScroll = 0;
   let timer = 0;
   const tryStart = () => {
-    if (started || !wanted) return;
+    if (started || !wanted || asleep) return;
     const wait = lastScroll + QUIET_MS - performance.now();
     clearTimeout(timer);
     if (wait > 0) {
@@ -97,7 +105,7 @@ export function createPassenger(button: HTMLButtonElement): PassengerControl {
       return;
     }
     const go = () => {
-      if (started || performance.now() - lastScroll < QUIET_MS) return void tryStart();
+      if (started || asleep || performance.now() - lastScroll < QUIET_MS) return void tryStart();
       started = true;
       void load();
     };
@@ -135,6 +143,15 @@ export function createPassenger(button: HTMLButtonElement): PassengerControl {
     },
     resize() {
       vm?.resize();
+    },
+    sleep(b) {
+      if (b === asleep) return;
+      asleep = b;
+      if (b) live?.stopRendering();
+      else {
+        live?.startRendering();
+        tryStart();
+      }
     },
   };
 }

@@ -127,10 +127,12 @@ export function startJourney(): void {
   window.addEventListener('ride:pause', () => {
     wheelPaused = true;
     lenis?.stop();
+    passenger.sleep(true);
   });
   window.addEventListener('ride:resume', () => {
     wheelPaused = false;
     lenis?.start();
+    passenger.sleep(false);
   });
 
   // ------------------------------------------------------------------ deep links and the route map
